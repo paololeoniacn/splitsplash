@@ -3,11 +3,12 @@ import { HTTPException } from 'hono/http-exception';
 import { INK_COUNT } from '../shared/animals';
 import { generatePassphrase, normalizePassphrase } from '../shared/passphrase';
 import { computeBalances, simplifyDebts, type Transfer } from '../shared/balances';
-import { createRoomInput, expenseInput, joinInput, lookupInput, memberInput, rotateInput, settleAllInput } from '../shared/schemas';
+import { createRoomInput, expenseInput, joinInput, lookupInput, memberInput, memberMergeInput, rotateInput, settleAllInput } from '../shared/schemas';
 import { SplitError, splitExpense } from '../shared/split';
 import type { Activity, ActivityType, Expense, Member, Room, RoomState } from '../shared/types';
 import { decrypt, encrypt, newId, passphraseHash, tokenHash } from './crypto';
 import { body, fail, guardFailures, issueToken, limitWrites, pepper, rateLimit, recordFailure, type App } from './http';
+import { MergeBatchError, mergeMembers } from './memberMerge';
 import { vault } from './vault';
 
 const app = new Hono<App>().basePath('/api');
@@ -199,6 +200,44 @@ room.post('/members', async (c) => {
     await logActivity(db, roomId, memberId, 'member_added', { name: input.name, animal: input.animal }),
   ]);
   return c.json({ id }, 201);
+});
+
+room.post('/members/merge', async (c) => {
+  const input = await body(c, memberMergeInput);
+  if (input.sourceMemberId === input.targetMemberId) fail(400, 'same_member');
+  if (input.confirmation.trim().toLowerCase() !== 'coniglio') fail(400, 'invalid_merge_confirmation');
+
+  const { roomId, memberId: actorMemberId } = c.get('auth');
+  const db = c.env.DB;
+  const { results: members } = await db
+    .prepare('SELECT id, name FROM members WHERE room_id = ? AND id IN (?, ?)')
+    .bind(roomId, input.sourceMemberId, input.targetMemberId)
+    .all<{ id: string; name: string }>();
+  if (members.length !== 2) fail(404, 'member_not_found');
+
+  const names = new Map(members.map((member) => [member.id, member.name]));
+  const sourceName = names.get(input.sourceMemberId) ?? fail(404, 'member_not_found');
+  const targetName = names.get(input.targetMemberId) ?? fail(404, 'member_not_found');
+  try {
+    const result = await mergeMembers(db, {
+      roomId,
+      actorMemberId,
+      sourceMemberId: input.sourceMemberId,
+      targetMemberId: input.targetMemberId,
+      sourceName,
+      targetName,
+    });
+    console.info('member_merge_succeeded', { roomId, archivedTransfers: result.archivedTransfers });
+    return c.json(result);
+  } catch (error) {
+    if (!(error instanceof MergeBatchError)) throw error;
+    console.error('member_merge_failed', {
+      roomId,
+      databaseError:
+        error.databaseError instanceof Error ? error.databaseError.message : 'unknown_database_error',
+    });
+    return c.json({ error: 'merge_failed' }, 500);
+  }
 });
 
 room.patch('/me', async (c) => {

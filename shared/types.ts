@@ -39,6 +39,7 @@ export type ActivityType =
   | 'member_added'
   | 'member_claimed'
   | 'member_updated'
+  | 'member_merged'
   | 'expense_added'
   | 'expense_updated'
   | 'expense_deleted'

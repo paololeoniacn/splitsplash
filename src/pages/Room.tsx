@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Languages, LogOut, Plus, Settings2, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, GitMerge, Languages, LogOut, Plus, Settings2, UserPlus, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Navigate, Outlet, useNavigate, useOutletContext, useParams } from 'react-router';
@@ -19,7 +19,7 @@ import { useMoney } from '../lib/format';
 import { forgetRoom, tokenFor, touchRoom } from '../lib/storage';
 import { unlinkFromVault } from '../lib/vault';
 import { errorKey } from '../i18n';
-import { activityKey, roomKey, useExpenses, useRoom } from '../lib/useRoom';
+import { activityKey, expensesKey, roomKey, useExpenses, useRoom } from '../lib/useRoom';
 import { VersionFooter } from '../components/VersionFooter';
 import { isLegacyPassphrase } from '../../shared/passphrase';
 
@@ -214,18 +214,13 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
   const qc = useQueryClient();
   const navigate = useNavigate();
   const meMember = state.members.find((m) => m.id === state.me)!;
-  const [view, setView] = useState<'main' | 'add' | 'profile'>('main');
+  const [view, setView] = useState<'main' | 'add' | 'profile' | 'merge'>('main');
   const [name, setName] = useState('');
   const [animal, setAnimal] = useState('');
 
-  useEffect(() => {
-    if (open) {
-      setView('main');
-      add.reset();
-      update.reset();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const [sourceMemberId, setSourceMemberId] = useState('');
+  const [targetMemberId, setTargetMemberId] = useState('');
+  const [confirmation, setConfirmation] = useState('');
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: roomKey(roomId) });
@@ -234,6 +229,27 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
 
   const add = useMutation({ mutationFn: () => api.addMember(roomId, { name: name.trim(), animal }), onSuccess: () => (refresh(), onClose()) });
   const update = useMutation({ mutationFn: () => api.updateMe(roomId, { name: name.trim(), animal }), onSuccess: () => (refresh(), onClose()) });
+  const merge = useMutation({
+    mutationFn: () => api.mergeMembers(roomId, { sourceMemberId, targetMemberId, confirmation }),
+    onSuccess: () => {
+      refresh();
+      void qc.invalidateQueries({ queryKey: expensesKey(roomId) });
+      onClose();
+    },
+  });
+
+  useEffect(() => {
+    if (open) {
+      setView('main');
+      setSourceMemberId('');
+      setTargetMemberId('');
+      setConfirmation('');
+      add.reset();
+      update.reset();
+      merge.reset();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const freeAnimal = () => {
     const taken = new Set(state.members.map((m) => m.animal));
@@ -248,7 +264,14 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
   };
 
   const taken = state.members.map((m) => m.animal);
-  const titles = { main: state.room.name, add: t('menu.addMember'), profile: t('menu.profile') };
+  const titles = { main: state.room.name, add: t('menu.addMember'), profile: t('menu.profile'), merge: t('menu.mergeMembers') };
+  const sourceMember = state.members.find((member) => member.id === sourceMemberId);
+  const targetMember = state.members.find((member) => member.id === targetMemberId);
+  const canMerge =
+    !!sourceMember &&
+    !!targetMember &&
+    sourceMember.id !== targetMember.id &&
+    confirmation.trim().toLowerCase() === 'coniglio';
 
   return (
     <Sheet open={open} onClose={onClose} title={titles[view]}>
@@ -258,6 +281,22 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
             { icon: Users, label: t('menu.invite'), run: () => navigate(`/r/${roomId}/invite`) },
             { icon: UserPlus, label: t('menu.addMember'), run: () => (setName(''), setAnimal(freeAnimal()), setView('add')) },
             { icon: Settings2, label: t('menu.profile'), run: () => (setName(meMember.name), setAnimal(meMember.animal), setView('profile')) },
+            ...(state.members.length > 1
+              ? [
+                  {
+                    icon: GitMerge,
+                    label: t('menu.mergeMembers'),
+                    run: () => {
+                      setSourceMemberId('');
+                      setTargetMemberId('');
+                      setConfirmation('');
+                      merge.reset();
+                      setView('merge');
+                    },
+                    danger: true,
+                  },
+                ]
+              : []),
             { icon: Languages, label: t('app.lang'), run: toggleLanguage },
             { icon: LogOut, label: t('menu.leave'), run: leave, danger: true },
           ].map((item) => (
@@ -273,7 +312,107 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
           ))}
         </ul>
       )}
-      {view !== 'main' && (
+      {view === 'merge' ? (
+        <form
+          className="grid grid-cols-1 gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canMerge) merge.mutate();
+          }}
+        >
+          <p className="-mt-1 text-sm text-ink-2">{t('menu.mergeMembersHint')}</p>
+          <label htmlFor="merge-source" className="grid gap-1.5 text-sm font-semibold">
+            {t('menu.mergeSource')}
+            <select
+              id="merge-source"
+              required
+              value={sourceMemberId}
+              onChange={(e) => {
+                setSourceMemberId(e.target.value);
+                if (e.target.value === targetMemberId) setTargetMemberId('');
+                setConfirmation('');
+                merge.reset();
+              }}
+              className="h-12 w-full rounded-xl bg-raised px-3.5 text-base text-ink ring-1 ring-rule outline-none focus:ring-2 focus:ring-ink"
+            >
+              <option value="">{t('menu.mergePick')}</option>
+              {state.members.map((member) => (
+                <option key={member.id} value={member.id} disabled={member.id === targetMemberId}>
+                  {member.name}{member.id === state.me ? ` (${t('room.youShort')})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label htmlFor="merge-target" className="grid gap-1.5 text-sm font-semibold">
+            {t('menu.mergeTarget')}
+            <select
+              id="merge-target"
+              required
+              value={targetMemberId}
+              onChange={(e) => {
+                setTargetMemberId(e.target.value);
+                if (e.target.value === sourceMemberId) setSourceMemberId('');
+                setConfirmation('');
+                merge.reset();
+              }}
+              className="h-12 w-full rounded-xl bg-raised px-3.5 text-base text-ink ring-1 ring-rule outline-none focus:ring-2 focus:ring-ink"
+            >
+              <option value="">{t('menu.mergePick')}</option>
+              {state.members.map((member) => (
+                <option key={member.id} value={member.id} disabled={member.id === sourceMemberId}>
+                  {member.name}{member.id === state.me ? ` (${t('room.youShort')})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sourceMember && targetMember && (
+            <>
+              <div className="grid gap-3 rounded-xl bg-ink/4 px-4 py-4 ring-1 ring-rule" aria-live="polite">
+                <div className="flex items-center gap-3">
+                  <Portrait animal={sourceMember.animal} ink={sourceMember.ink} size={42} />
+                  <div className="min-w-0 flex-1">
+                    <p className="microprint">{t('menu.mergeSource')}</p>
+                    <p className="truncate font-semibold">{sourceMember.name}</p>
+                  </div>
+                  <ArrowRight className="size-4 shrink-0 text-ink-2" aria-hidden="true" />
+                  <Portrait animal={targetMember.animal} ink={targetMember.ink} size={42} />
+                  <div className="min-w-0 flex-1">
+                    <p className="microprint">{t('menu.mergeTarget')}</p>
+                    <p className="truncate font-semibold">{targetMember.name}</p>
+                  </div>
+                </div>
+                <p className="text-sm text-ink-2">
+                  {t('menu.mergeEffects', { source: sourceMember.name, target: targetMember.name })}
+                </p>
+              </div>
+              <p className="rounded-xl bg-owe-wash px-4 py-3 text-sm text-owe" role="note">
+                {t('menu.mergeWarning')}
+              </p>
+              <TextInput
+                label={t('menu.mergeConfirm')}
+                hint={t('menu.mergeConfirmHint')}
+                value={confirmation}
+                onChange={(e) => {
+                  setConfirmation(e.target.value);
+                  merge.reset();
+                }}
+                maxLength={40}
+                autoComplete="off"
+                autoCapitalize="none"
+              />
+            </>
+          )}
+          {merge.error && (
+            <p role="alert" className="text-sm text-owe">
+              {t(errorKey(merge.error instanceof ApiError ? merge.error.code : 'generic'))}
+            </p>
+          )}
+          <Button type="submit" size="lg" loading={merge.isPending} disabled={!canMerge}>
+            <GitMerge className="size-4" aria-hidden="true" />
+            {t('menu.mergeGo')}
+          </Button>
+        </form>
+      ) : view !== 'main' ? (
         <form
           className="grid grid-cols-1 gap-6"
           onSubmit={(e) => {
@@ -301,7 +440,7 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
             {view === 'add' ? t('menu.add') : t('menu.save')}
           </Button>
         </form>
-      )}
+      ) : null}
     </Sheet>
   );
 }

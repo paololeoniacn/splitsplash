@@ -7,6 +7,12 @@ const name = z.string().trim().min(1).max(40);
 
 export const memberInput = z.object({ name, animal: z.enum(ANIMAL_IDS) });
 
+export const memberMergeInput = z.object({
+  sourceMemberId: z.string().trim().min(1).max(64),
+  targetMemberId: z.string().trim().min(1).max(64),
+  confirmation: z.string().max(40),
+});
+
 export const createRoomInput = z.object({
   name: z.string().trim().min(1).max(60),
   currency: z.enum(CURRENCIES),

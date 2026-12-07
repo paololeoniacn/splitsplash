@@ -12,6 +12,24 @@ export interface Allocation {
   amount: number;
 }
 
+export function mergeSplitEntries(mode: SplitMode, entries: SplitEntry[], sourceMemberId: string, targetMemberId: string): SplitEntry[] {
+  if (sourceMemberId === targetMemberId) return entries.map((entry) => ({ ...entry }));
+
+  const source = entries.find((entry) => entry.memberId === sourceMemberId);
+  if (!source) return entries.map((entry) => ({ ...entry }));
+
+  const target = entries.find((entry) => entry.memberId === targetMemberId);
+  const value = mode === 'equal' ? 1 : source.value + (target?.value ?? 0);
+
+  return entries.flatMap((entry) => {
+    if (entry.memberId === sourceMemberId) {
+      return target ? [] : [{ memberId: targetMemberId, value }];
+    }
+    if (entry.memberId === targetMemberId) return [{ ...entry, value }];
+    return [{ ...entry }];
+  });
+}
+
 export class SplitError extends Error {
   constructor(public code: 'no_participants' | 'exact_mismatch' | 'percent_mismatch' | 'invalid_value' | 'duplicate_member') {
     super(code);

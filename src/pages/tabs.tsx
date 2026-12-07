@@ -377,7 +377,15 @@ export function ActivityTab() {
       <ol className="relative grid grid-cols-1 gap-0.5 before:absolute before:top-3 before:bottom-3 before:left-[15px] before:w-px before:bg-rule">
         {items.map((a) => {
           const who = a.memberId ? byId.get(a.memberId) : undefined;
-          const p = a.payload as { title?: string; name?: string; amount?: number; count?: number };
+          const p = a.payload as {
+            title?: string;
+            name?: string;
+            amount?: number;
+            count?: number;
+            sourceName?: string;
+            targetName?: string;
+            archivedTransfers?: number;
+          };
           return (
             <li key={a.id} className="relative flex items-start gap-3 py-2.5">
               {who ? <MiniPortrait animal={who.animal} ink={who.ink} size={31} /> : <span className="size-[31px] rounded-full bg-rule" />}
@@ -389,6 +397,9 @@ export function ActivityTab() {
                     title: p.title,
                     name: p.name,
                     count: p.count,
+                    sourceName: p.sourceName,
+                    targetName: p.targetName,
+                    archivedTransfers: p.archivedTransfers,
                   })}
                   {typeof p.amount === 'number' && <span className="num font-semibold"> · {money(p.amount)}</span>}
                 </p>

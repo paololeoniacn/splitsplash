@@ -11,7 +11,7 @@ import {
   normalizePassphrase,
   PASSPHRASE_WORDS,
 } from './passphrase';
-import { allocate, splitExpense } from './split';
+import { allocate, mergeSplitEntries, splitExpense } from './split';
 
 describe('evaluateAmount', () => {
   it.each([
@@ -93,6 +93,71 @@ describe('splitExpense', () => {
         { memberId: 'a', value: 1 },
       ]),
     ).toThrow('duplicate_member');
+  });
+});
+
+describe('mergeSplitEntries', () => {
+  it('counts merged members once for equal splits and keeps the target position', () => {
+    const entries = [
+      { memberId: 'source', value: 1 },
+      { memberId: 'a', value: 1 },
+      { memberId: 'target', value: 1 },
+      { memberId: 'b', value: 1 },
+    ];
+
+    const merged = mergeSplitEntries('equal', entries, 'source', 'target');
+
+    expect(merged).toEqual([
+      { memberId: 'a', value: 1 },
+      { memberId: 'target', value: 1 },
+      { memberId: 'b', value: 1 },
+    ]);
+    expect(splitExpense(1001, 'equal', merged).map(({ memberId, amount }) => [memberId, amount])).toEqual([
+      ['a', 334],
+      ['target', 334],
+      ['b', 333],
+    ]);
+  });
+
+  it('sums exact amounts for the merged member', () => {
+    expect(
+      mergeSplitEntries(
+        'exact',
+        [
+          { memberId: 'source', value: 250 },
+          { memberId: 'other', value: 500 },
+          { memberId: 'target', value: 250 },
+        ],
+        'source',
+        'target',
+      ),
+    ).toEqual([
+      { memberId: 'other', value: 500 },
+      { memberId: 'target', value: 500 },
+    ]);
+  });
+
+  it.each([
+    ['shares', 2, 3, 5],
+    ['percent', 2500, 5000, 7500],
+  ] as const)('sums %s weights and keeps total allocations exact', (mode, sourceValue, targetValue, combinedValue) => {
+    const merged = mergeSplitEntries(
+      mode,
+      [
+        { memberId: 'source', value: sourceValue },
+        { memberId: 'target', value: targetValue },
+        { memberId: 'other', value: mode === 'percent' ? 2500 : 1 },
+      ],
+      'source',
+      'target',
+    );
+
+    expect(merged).toEqual([
+      { memberId: 'target', value: combinedValue },
+      { memberId: 'other', value: mode === 'percent' ? 2500 : 1 },
+    ]);
+    const total = mode === 'percent' ? 1001 : 1000;
+    expect(splitExpense(total, mode, merged).reduce((sum, entry) => sum + entry.amount, 0)).toBe(total);
   });
 });
 
