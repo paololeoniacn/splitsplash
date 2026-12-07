@@ -2,13 +2,14 @@ export function currencyDigits(currency: string): number {
   return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
-export function formatMoney(minor: number, currency: string, locale?: string, opts: { sign?: boolean } = {}): string {
+export function formatMoney(minor: number, currency: string, locale?: string, opts: { sign?: boolean; grouping?: 'always' } = {}): string {
   const digits = currencyDigits(currency);
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
+    ...(opts.grouping ? { useGrouping: opts.grouping } : {}),
     signDisplay: opts.sign ? 'exceptZero' : 'auto',
   }).format(minor / 10 ** digits);
 }

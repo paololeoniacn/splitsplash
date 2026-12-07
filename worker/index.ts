@@ -3,7 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import { INK_COUNT } from '../shared/animals';
 import { generatePassphrase, normalizePassphrase } from '../shared/passphrase';
 import { computeBalances, simplifyDebts, type Transfer } from '../shared/balances';
-import { createRoomInput, expenseInput, joinInput, lookupInput, memberInput, memberMergeInput, rotateInput, settleAllInput } from '../shared/schemas';
+import { createRoomInput, expenseInput, joinInput, lookupInput, memberInput, memberMergeInput, roomNoteInput, rotateInput, settleAllInput } from '../shared/schemas';
 import { SplitError, splitExpense } from '../shared/split';
 import type { Activity, ActivityType, Expense, Member, Room, RoomState } from '../shared/types';
 import { decrypt, encrypt, newId, passphraseHash, tokenHash } from './crypto';
@@ -150,17 +150,24 @@ room.use(async (c, next) => {
 
 room.get('/', async (c) => {
   const { roomId, memberId } = c.get('auth');
-  const r = await c.env.DB.prepare('SELECT id, name, currency, passphrase_enc, created_at FROM rooms WHERE id = ?')
+  const r = await c.env.DB.prepare('SELECT id, name, currency, note, passphrase_enc, created_at FROM rooms WHERE id = ?')
     .bind(roomId)
-    .first<{ id: string; name: string; currency: string; passphrase_enc: string; created_at: number }>();
+    .first<{ id: string; name: string; currency: string; note: string; passphrase_enc: string; created_at: number }>();
   if (!r) fail(404, 'room_not_found');
   const state: RoomState = {
-    room: { id: r!.id, name: r!.name, currency: r!.currency, createdAt: r!.created_at } satisfies Room,
+    room: { id: r!.id, name: r!.name, currency: r!.currency, note: r!.note, createdAt: r!.created_at } satisfies Room,
     members: await listMembers(c.env.DB, roomId),
     me: memberId,
     passphrase: await decrypt(r!.passphrase_enc, pepper(c)),
   };
   return c.json(state);
+});
+
+room.patch('/note', async (c) => {
+  const { roomId } = c.get('auth');
+  const { note } = await body(c, roomNoteInput);
+  await c.env.DB.prepare('UPDATE rooms SET note = ? WHERE id = ?').bind(note, roomId).run();
+  return c.json({ note });
 });
 
 room.post('/passphrase', async (c) => {

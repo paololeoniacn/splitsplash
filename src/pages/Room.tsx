@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, GitMerge, Languages, LogOut, Plus, Settings2, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, GitMerge, Languages, LogOut, NotebookPen, Plus, Settings2, UserPlus, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Navigate, Outlet, useNavigate, useOutletContext, useParams } from 'react-router';
@@ -13,7 +13,7 @@ import { GuillocheBand } from '../components/Guilloche';
 import { Portrait } from '../components/Portrait';
 import { Serial } from '../components/Serial';
 import { Sheet } from '../components/Sheet';
-import { Button, IconButton, TextInput } from '../components/ui';
+import { Button, Field, IconButton, inputClass, TextInput } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { useMoney } from '../lib/format';
 import { forgetRoom, tokenFor, touchRoom } from '../lib/storage';
@@ -113,9 +113,10 @@ export default function Room() {
           <h1 className="min-w-0 text-[clamp(1.75rem,6vw,2.5rem)] leading-[1.05] font-extrabold tracking-[-0.03em] text-balance break-words">{r.name}</h1>
           <div className="shrink-0 text-right">
             <p className="microprint">{t('room.total')}</p>
-            <p className="num text-[clamp(1.5rem,5vw,2rem)] leading-tight font-extrabold tracking-[-0.02em]">{money(total)}</p>
+            <p className="num text-[clamp(1.5rem,5vw,2rem)] leading-tight font-extrabold tracking-[-0.02em]">{money(total, { grouping: 'always' })}</p>
           </div>
         </div>
+        {r.note && <p className="mt-3 text-sm leading-snug break-words whitespace-pre-wrap text-ink-2">{r.note}</p>}
         {room.data.passphrase && (
           <Link
             to={`/r/${roomId}/invite`}
@@ -214,7 +215,8 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
   const qc = useQueryClient();
   const navigate = useNavigate();
   const meMember = state.members.find((m) => m.id === state.me)!;
-  const [view, setView] = useState<'main' | 'add' | 'profile' | 'merge'>('main');
+  const [view, setView] = useState<'main' | 'add' | 'profile' | 'merge' | 'note'>('main');
+  const [note, setNote] = useState('');
   const [name, setName] = useState('');
   const [animal, setAnimal] = useState('');
 
@@ -229,6 +231,7 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
 
   const add = useMutation({ mutationFn: () => api.addMember(roomId, { name: name.trim(), animal }), onSuccess: () => (refresh(), onClose()) });
   const update = useMutation({ mutationFn: () => api.updateMe(roomId, { name: name.trim(), animal }), onSuccess: () => (refresh(), onClose()) });
+  const saveNote = useMutation({ mutationFn: () => api.updateRoomNote(roomId, note), onSuccess: () => (refresh(), onClose()) });
   const merge = useMutation({
     mutationFn: () => api.mergeMembers(roomId, { sourceMemberId, targetMemberId, confirmation }),
     onSuccess: () => {
@@ -247,6 +250,7 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
       add.reset();
       update.reset();
       merge.reset();
+      saveNote.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -264,7 +268,7 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
   };
 
   const taken = state.members.map((m) => m.animal);
-  const titles = { main: state.room.name, add: t('menu.addMember'), profile: t('menu.profile'), merge: t('menu.mergeMembers') };
+  const titles = { main: state.room.name, add: t('menu.addMember'), profile: t('menu.profile'), note: t('menu.note'), merge: t('menu.mergeMembers') };
   const sourceMember = state.members.find((member) => member.id === sourceMemberId);
   const targetMember = state.members.find((member) => member.id === targetMemberId);
   const canMerge =
@@ -280,6 +284,7 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
           {[
             { icon: Users, label: t('menu.invite'), run: () => navigate(`/r/${roomId}/invite`) },
             { icon: UserPlus, label: t('menu.addMember'), run: () => (setName(''), setAnimal(freeAnimal()), setView('add')) },
+            { icon: NotebookPen, label: t('menu.note'), run: () => (setNote(state.room.note), setView('note')) },
             { icon: Settings2, label: t('menu.profile'), run: () => (setName(meMember.name), setAnimal(meMember.animal), setView('profile')) },
             ...(state.members.length > 1
               ? [
@@ -312,7 +317,27 @@ function RoomMenu({ open, onClose, roomId, state }: { open: boolean; onClose: ()
           ))}
         </ul>
       )}
-      {view === 'merge' ? (
+      {view === 'note' ? (
+        <form
+          className="grid grid-cols-1 gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveNote.mutate();
+          }}
+        >
+          <Field label={t('menu.note')} hint={t('menu.noteHint')} id="room-note">
+            <textarea id="room-note" className={`${inputClass} min-h-32 py-3`} rows={5} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} autoFocus />
+          </Field>
+          {saveNote.error && (
+            <p role="alert" className="text-sm text-owe">
+              {t(errorKey((saveNote.error as ApiError).code ?? 'generic'))}
+            </p>
+          )}
+          <Button type="submit" size="lg" loading={saveNote.isPending}>
+            {t('menu.save')}
+          </Button>
+        </form>
+      ) : view === 'merge' ? (
         <form
           className="grid grid-cols-1 gap-5"
           onSubmit={(e) => {

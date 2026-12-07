@@ -52,6 +52,16 @@ describe('parseAmount', () => {
   });
 });
 
+describe('formatMoney grouping', () => {
+  const nbsp = '\u00a0';
+  it('groups thousands only when asked', () => {
+    expect(formatMoney(123456, 'EUR', 'it-IT', { grouping: 'always' })).toBe(`1.234,56${nbsp}€`);
+    expect(formatMoney(99900, 'EUR', 'it-IT', { grouping: 'always' })).toBe(`999,00${nbsp}€`);
+    expect(formatMoney(123456, 'EUR', 'it-IT')).toBe(`1234,56${nbsp}€`);
+    expect(formatMoney(-123456, 'EUR', 'it-IT', { sign: true })).toBe(`-1234,56${nbsp}€`);
+  });
+});
+
 describe('splitExpense', () => {
   it('equal split always reconciles to the cent', () => {
     const r = splitExpense(1000, 'equal', [

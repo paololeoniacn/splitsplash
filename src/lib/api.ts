@@ -75,6 +75,7 @@ export const api = {
   rotatePassphrase: (roomId: string, signOutOthers: boolean) =>
     request<{ passphrase: string }>('/room/passphrase', { method: 'POST', body: json({ signOutOthers }), roomId }),
   addMember: (roomId: string, body: { name: string; animal: string }) => request<{ id: string }>('/room/members', { method: 'POST', body: json(body), roomId }),
+  updateRoomNote: (roomId: string, note: string) => request<{ note: string }>('/room/note', { method: 'PATCH', body: json({ note }), roomId }),
   updateMe: (roomId: string, body: { name: string; animal: string }) => request('/room/me', { method: 'PATCH', body: json(body), roomId }),
   leave: (roomId: string) => request('/room/leave', { method: 'POST', roomId }),
 

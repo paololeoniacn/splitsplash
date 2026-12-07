@@ -4,7 +4,7 @@ import { formatMoney } from '../../shared/money';
 export function useMoney(currency: string) {
   const { i18n } = useTranslation();
   const locale = i18n.language === 'it' ? 'it-IT' : 'en-GB';
-  return (minor: number, opts?: { sign?: boolean }) => formatMoney(minor, currency, locale, opts);
+  return (minor: number, opts?: { sign?: boolean; grouping?: 'always' }) => formatMoney(minor, currency, locale, opts);
 }
 
 export function todayISO() {

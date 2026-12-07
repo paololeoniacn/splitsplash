@@ -5,6 +5,7 @@ export interface Room {
   id: string;
   name: string;
   currency: string;
+  note: string;
   createdAt: number;
 }
 

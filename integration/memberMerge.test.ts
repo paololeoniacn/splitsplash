@@ -281,3 +281,44 @@ describe('POST /api/room/members/merge', () => {
     }
   });
 });
+
+describe('PATCH /api/room/note', () => {
+  it('shares one text note between members of a room and isolates other rooms', async () => {
+    const room = await createRoom();
+    const other = await createRoom('Other owner');
+    const friendId = await addMember(room.roomId, room.token, 'Friend', 'owl');
+    const friendToken = await claimMember(room.passphrase, friendId);
+
+    const initial = await call<RoomState>('/api/room', { token: room.token });
+    expect(initial.data.room.note).toBe('');
+
+    const saved = await call<{ note: string }>('/api/room/note', { method: 'PATCH', token: room.token, body: { note: 'Riga 1\nRiga 2' } });
+    expect(saved.response.status).toBe(200);
+    expect(saved.data).toEqual({ note: 'Riga 1\nRiga 2' });
+
+    const seen = await call<RoomState>('/api/room', { token: friendToken });
+    expect(seen.data.room.note).toBe('Riga 1\nRiga 2');
+    const isolated = await call<RoomState>('/api/room', { token: other.token });
+    expect(isolated.data.room.note).toBe('');
+
+    const markup = '<img src=x onerror=alert(1)>';
+    await call('/api/room/note', { method: 'PATCH', token: friendToken, body: { note: markup } });
+    expect((await call<RoomState>('/api/room', { token: room.token })).data.room.note).toBe(markup);
+
+    const cleared = await call<{ note: string }>('/api/room/note', { method: 'PATCH', token: room.token, body: { note: '  ' } });
+    expect(cleared.data).toEqual({ note: '' });
+    expect((await call<RoomState>('/api/room', { token: friendToken })).data.room.note).toBe('');
+  });
+
+  it('rejects notes over 500 characters and requests without a token', async () => {
+    const room = await createRoom();
+    await call('/api/room/note', { method: 'PATCH', token: room.token, body: { note: 'ok' } });
+    const tooLong = await call('/api/room/note', { method: 'PATCH', token: room.token, body: { note: 'a'.repeat(501) } });
+    expect(tooLong.response.status).toBe(400);
+    const edge = await call('/api/room/note', { method: 'PATCH', token: room.token, body: { note: 'a'.repeat(500) } });
+    expect(edge.response.status).toBe(200);
+    const anonymous = await call('/api/room/note', { method: 'PATCH', body: { note: 'x' } });
+    expect(anonymous.response.status).toBe(401);
+    expect((await call<RoomState>('/api/room', { token: room.token })).data.room.note).toBe('a'.repeat(500));
+  });
+});

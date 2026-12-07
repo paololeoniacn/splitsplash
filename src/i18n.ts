@@ -201,6 +201,8 @@ const it = {
   },
   menu: {
     invite: 'Invita / passphrase',
+    note: 'Nota della room',
+    noteHint: 'La vedono tutti i membri. Lascia vuoto per cancellarla.',
     addMember: 'Aggiungi una persona',
     addMemberHint: 'Per chi non usa l’app: potrà prendersi il suo nome più tardi, con la passphrase.',
     profile: 'Il tuo profilo',
@@ -529,6 +531,8 @@ const en: Resource = {
   },
   menu: {
     invite: 'Invite / passphrase',
+    note: 'Room note',
+    noteHint: 'Every member can see it. Leave it empty to delete it.',
     addMember: 'Add a person',
     addMemberHint: 'For people not using the app: they can claim their name later with the passphrase.',
     profile: 'Your profile',

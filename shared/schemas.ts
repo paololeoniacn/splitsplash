@@ -29,6 +29,8 @@ export const settleAllInput = z.object({
     .max(100),
 });
 
+export const roomNoteInput = z.object({ note: z.string().trim().max(500) });
+
 export const rotateInput = z.object({ signOutOthers: z.boolean().optional() });
 
 export const lookupInput = z.object({ passphrase: z.string().min(1).max(120) });
